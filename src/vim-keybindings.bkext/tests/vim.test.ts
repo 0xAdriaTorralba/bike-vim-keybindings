@@ -1,29 +1,15 @@
 import { Outline, OutlineEditor, Row } from 'bike/app'
 
 // Tests drive the extension through its commands: keystrokes cannot be
-// synthesized, but every keybinding maps to one of these commands.
-//
-// The handlers are called directly through the `context['vim'].perform` hook
-// rather than `bike.commands.performCommand`: on Bike 2 (293) a command
-// performed that way from the test context dies with a fatal "JSContext not
-// available" as soon as it runs a transaction or shows a status message.
-// One test still goes through performCommand to prove the commands are
-// registered. Each suite builds its fixture in its first test, after a
-// run-loop tick, so the test editor is ready.
+// synthesized, but every keybinding maps to one of these commands. They are
+// performed through `bike.commands.performCommand`, as a keybinding would.
+// Each suite builds its fixture in its first test, after a run-loop tick, so
+// the test editor is ready.
 
 type Fixture = { a: Row; a1: Row; a1a: Row; a2: Row; b: Row; c: Row }
 
-type VimHook = { perform(name: string, context: { editor: OutlineEditor; selection?: unknown }): boolean | undefined }
-
-function hook(): VimHook {
-  const vim = (context as Record<string, unknown>)['vim'] as VimHook | undefined
-  if (!vim) throw new Error('vim test hook missing: is the extension activated?')
-  return vim
-}
-
 function run(command: string, editor: OutlineEditor): boolean | undefined {
-  if (!command.startsWith('vim:')) return bike.commands.performCommand(command, { editor, selection: editor.selection })
-  return hook().perform(command, { editor, selection: editor.selection })
+  return bike.commands.performCommand(command, { editor, selection: editor.selection })
 }
 
 function count(editor: OutlineEditor, n: number): void {

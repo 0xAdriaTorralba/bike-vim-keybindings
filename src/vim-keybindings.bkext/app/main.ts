@@ -36,20 +36,9 @@ import {
 
 const PRIORITY = 100
 
-/** The registered command table, also reachable from tests through `context['vim'].perform`. */
-let commandTable: Record<string, CommandAction> = {}
-
 export async function activate(context: AppExtensionContext) {
   loadSettings()
-  commandTable = commands()
-  context['commands'] = bike.commands.addCommands({ commands: commandTable })
-  // Test hook. Bike 2 (293) hits a fatal "JSContext not available" when a
-  // command reached through `bike.commands.performCommand` from the test
-  // context runs an editor/outline transaction or shows a status message, so
-  // the tests call the handlers directly instead.
-  context['vim'] = {
-    perform: (name: string, commandContext: CommandContext) => commandTable[name]?.(commandContext),
-  }
+  context['commands'] = bike.commands.addCommands({ commands: commands() })
 
   onVisualChange((active) => installKeybindings(active))
   installKeybindings(false)

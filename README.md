@@ -156,10 +156,9 @@ Things learned about the Bike 2 (293) API on the way, in case you build on this:
 - `new Outline(rows)` and `insertRows([row])` copy a row's text, type and attributes but not its children;
   the register is rebuilt level by level (`copyRows` in `operators.ts`).
 - Assigning `row.text = …` crashes Bike; mutate through `row.text.replace(…)` instead.
-- In `bike-ext test`, a command reached through `bike.commands.performCommand` from a test dies with
-  `Fatal error: JSContext not available` as soon as it runs a transaction or shows a status message, so the
-  tests call the handlers through a `context['vim'].perform` hook. Normal keybinding and CLI dispatch are
-  unaffected.
+- Before Bike 2 build 312, a command reached through `bike.commands.performCommand` from a `bike-ext test`
+  test died with `Fatal error: JSContext not available` as soon as it ran a transaction or showed a status
+  message. Build 312 fixed this; the tests now perform every command through `performCommand`.
 - Key sequences use `control-`, not `ctrl-` (`ctrl-r` is silently ignored); `shift->` is the spelling for `>`.
 
 ## License
