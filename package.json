@@ -18,6 +18,9 @@
     "manual-test": "node scripts/generate-manual-test.ts"
   },
   "devDependencies": {
-    "@bike-outliner/extension-kit": "git+https://github.com/bike-outliner/extension-kit.git#v0.64.0"
+    "@bike-outliner/extension-kit": "git+https://github.com/bike-outliner/extension-kit.git#v0.81.0"
+  },
+  "allowScripts": {
+    "esbuild": true
   }
 }
