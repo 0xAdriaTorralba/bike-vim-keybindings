@@ -202,8 +202,8 @@ function commands(): Record<string, CommandAction> {
     'vim:change': (context) => operate(context, 'change', (editor, block, count) => down(editor, block.head, (count ?? 1) - 1)),
     'vim:.change-down': (context) => operate(context, 'change', nextRow, true),
     'vim:.change-up': (context) => operate(context, 'change', prevRow, true),
-    'vim:.indent': (context) => shift(context, 'row:block-indent'),
-    'vim:.outdent': (context) => shift(context, 'row:block-outdent'),
+    'vim:.indent': (context) => shift(context, 'row:indent-branch'),
+    'vim:.outdent': (context) => shift(context, 'row:outdent-branch'),
     'vim:repeat': repeatLastChange,
 
     // Registers

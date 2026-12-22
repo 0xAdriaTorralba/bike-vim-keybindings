@@ -656,6 +656,7 @@ describe('vim: keys', () => {
     editor.selectRows(f.b)
     press('v j " r d', editor)
     assert.equal(topLevel(editor).join(','), 'A')
+    editor.selectRows(f.a)
     press('" r p', editor)
     assert.equal(topLevel(editor).join(','), 'A,B,C')
   })
@@ -695,6 +696,17 @@ describe('vim: keys', () => {
     assert.equal(selectedRows(editor).join(','), 'B')
     press('2 < <', editor)
     assert.equal(topLevel(editor).join(','), 'A,B,C')
+  })
+
+  it('>> moves a row with its children', () => {
+    ;({ editor, f } = fresh())
+    const [d] = editor.outline.insertRows(['D'], editor.outline.root, f.a)
+    editor.selectRows(f.a)
+    press('> >', editor)
+    assert.equal(d.children.map((row) => row.text.string).join(','), 'A')
+    assert.equal(f.a.children.map((row) => row.text.string).join(','), 'A1,A2')
+    press('< <', editor)
+    assert.equal(topLevel(editor).join(','), 'D,A,B,C')
   })
 
   it('a count repeats undo', () => {
