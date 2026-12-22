@@ -22,7 +22,7 @@ type Node = {
   children?: Node[]
 }
 
-const GROUP_ORDER: BindingGroup[] = ['motions', 'counts', 'folding', 'operators', 'registers', 'insert', 'visual', 'modes', 'bike']
+const GROUP_ORDER: BindingGroup[] = ['motions', 'folding', 'operators', 'registers', 'insert', 'visual', 'modes', 'bike']
 
 /**
  * Concrete steps for the bindings where the generic description is not enough
@@ -37,8 +37,6 @@ const RECIPES: Record<string, string> = {
   G: 'From anywhere press G: the last row of the document is selected. Press 2 G: the second visible row.',
   J: 'On "Beta" press J: "Beta" and the next row are selected. Press K: back to "Beta" only.',
   K: 'On "Gamma" press K twice: three rows selected upward. Press J: back to two.',
-  '1': 'Press 3 then j from "Alpha": "Beta" is selected (three visible rows down).',
-  '0': 'Press 0 alone: nothing happens (Bike keeps its own behaviour). Press 1 0 j from the top: ten rows down, or the last row.',
   zo: 'On a collapsed "Alpha" press z o: it expands.',
   zc: 'On an expanded "Alpha" press z c: it collapses; "Alpha 1" and "Alpha 2" disappear.',
   za: 'Press z a twice on "Alpha": collapsed, then expanded again.',
@@ -57,6 +55,9 @@ const RECIPES: Record<string, string> = {
   dgg: 'On the second row press d g g: the first two rows vanish. Press u to undo.',
   dG: 'On "Gamma" press d G: everything from Gamma to the end vanishes; the previous row is selected. Press u to undo.',
   cc: 'On "Beta" press c c: the text clears, the row keeps its heading style, the caret blinks at the start and the status bar shows -- INSERT --. Type something, press Escape. Press p: the old "Beta" is pasted below.',
+  cj: 'On "Beta" press c j: Beta and the row below become one empty row in insert mode. Escape, then u to recover.',
+  ck: 'On "Gamma" press c k: Gamma and the row above become one empty row in insert mode. Escape, then u to recover.',
+  '.': 'On "Beta" press d d, then .: the next row vanishes too. Press 2 .: two more. Press 3 u: all back.',
   p: 'After y y on "Alpha", press p on "Alpha 1": the copy of Alpha appears right after Alpha 1 and its children, before "Alpha 2" (p pastes after the selected row\'s own subtree, at the same level). Press 3 p: three copies. Press u to undo.',
   P: 'Press P on "Gamma": the register is pasted above Gamma and the pasted row is selected.',
   i: 'On "Beta" press i: caret at the start of Beta, status bar -- INSERT --. Type, then Escape: Beta is selected as a block again and the message disappears.',
@@ -94,14 +95,12 @@ function bindingRow(binding: Binding): Node {
 
 function groupSection(group: BindingGroup, bindings: Binding[]): Node {
   const rows = bindings.filter((binding) => binding.group === group)
-  // One task per key, digits collapsed into a single row
   const seen = new Set<string>()
   const children: Node[] = []
   for (const binding of rows) {
-    const id = group === 'counts' ? (binding.vim === '0' ? '0' : '1') : binding.keys
-    if (seen.has(id)) continue
-    seen.add(id)
-    children.push(bindingRow(group === 'counts' && id === '1' ? { ...binding, vim: '1', keys: '1-9' } : binding))
+    if (seen.has(binding.keys)) continue
+    seen.add(binding.keys)
+    children.push(bindingRow(binding))
   }
   return { type: 'heading', text: GROUP_TITLES[group], children }
 }
@@ -129,6 +128,21 @@ const playground: Node = {
     { text: '' },
     { type: 'quote', text: 'Delta (a quote row, with **bold** and `code` runs)' },
     { text: 'Gamma — the last row of the playground' },
+  ],
+}
+
+const parser: Node = {
+  type: 'heading',
+  text: 'Counts, registers and cancelled keys',
+  children: [
+    { type: 'task', text: '`3j` — From "Alpha" (expanded) press 3 then j: three visible rows down.' },
+    { type: 'task', text: '`d3j` — On "Alpha" collapsed press d 3 j: four rows vanish. Press u: they come back.' },
+    { type: 'task', text: '`"ayy` — On "Beta" press " a y y, on "Gamma" press y y, then " a p: Beta is pasted. Press p: Gamma is pasted.' },
+    { type: 'task', text: '`"Ayy` — On "Delta" press " A y y, then " a p: Beta and Delta are pasted.' },
+    { type: 'task', text: 'Press d, then Escape, then j: nothing is deleted, the selection moves down.' },
+    { type: 'task', text: 'Press d, then ⌘S: Bike saves; the next d waits for a motion again.' },
+    { type: 'task', text: 'Symbols on your keyboard layout: " / . > < all work with the keys you normally type them with.' },
+    { type: 'task', text: '`Control-w` — In insert mode after "one two" press Control-w: "two" is deleted.' },
   ],
 }
 
@@ -167,6 +181,7 @@ const document: Node[] = [
   playground,
   ...GROUP_ORDER.filter((group) => group !== 'visual').map((group) => groupSection(group, NORMAL_BINDINGS)),
   groupSection('visual', VISUAL_BINDINGS),
+  parser,
   palette,
   lifecycle,
 ]

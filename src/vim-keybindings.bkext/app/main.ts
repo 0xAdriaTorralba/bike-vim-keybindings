@@ -1,5 +1,5 @@
-import { AppExtensionContext, CommandAction, CommandContext, Disposable, OutlineEditor, Row } from 'bike/app'
-import { NORMAL_BINDINGS, VISUAL_BINDINGS, toKeybindings } from './keymap'
+import { AppExtensionContext, CommandAction, CommandContext, Disposable, KeyEvent, OutlineEditor, Row } from 'bike/app'
+import { NORMAL_BINDINGS, VISUAL_BINDINGS } from './keymap'
 import {
   Block,
   blockOf,
@@ -13,9 +13,9 @@ import {
   visibleFirstChild,
   visibleParent,
 } from './motions'
+import { KeyParser, ParsedCommand } from './parser'
 import { change, insertCaret, openRow, paste, remove, replaceWithRegister, yank } from './operators'
 import {
-  clearCount,
   clearIndicators,
   enterVisual,
   exitVisual,
@@ -25,13 +25,13 @@ import {
   keybindingsEnabled,
   loadSettings,
   log,
-  onVisualChange,
-  pushCountDigit,
+  modeOf,
   refreshIndicator,
   setIndicatorEnabled,
   setKeybindingsEnabled,
+  setRequest,
   syncVisual,
-  takeCount,
+  takeRequest,
 } from './state'
 
 const PRIORITY = 100
@@ -39,31 +39,99 @@ const PRIORITY = 100
 export async function activate(context: AppExtensionContext) {
   loadSettings()
   context['commands'] = bike.commands.addCommands({ commands: commands() })
+  // Tests share this context. Key presses cannot be synthesized, so they feed
+  // keys to the same functions the key handlers call.
+  context['vim'] = { handleBlockKey, handleTextKey, modeOf }
 
-  onVisualChange((active) => installKeybindings(active))
-  installKeybindings(false)
+  installKeyHandlers()
   observeEditors()
 
   log(`activated on Bike ${bike.version} (${bike.build}), api ${bike.apiVersion}`)
 }
 
-// MARK: - Keybindings
+// MARK: - Keys
 //
-// Normal mode and visual mode are two different binding sets that swap in and
-// out, so that `y` can be an operator prefix (`yy`, `yj`) in one and a single
-// key in the other without ambiguous sequences.
+// One handler per Bike keymap. Block mode feeds the parser with the normal or
+// the visual table, so `y` can be an operator prefix (`yy`, `yj`) in one and a
+// single key in the other. Text mode only adds `ctrl-w`.
 
-let keybindings: Disposable | undefined
+type Key = Pick<KeyEvent, 'key' | 'editor' | 'selection'>
 
-function installKeybindings(visualActive: boolean): void {
-  keybindings?.dispose()
-  keybindings = undefined
+const parser = new KeyParser()
+let parserOwner = ''
+let keyHandlers: Disposable[] = []
+
+function installKeyHandlers(): void {
+  for (const handler of keyHandlers) handler.dispose()
+  keyHandlers = []
+  parser.reset()
   if (!keybindingsEnabled()) return
-  keybindings = bike.keybindings.addKeybindings({
-    keymap: 'block-mode',
-    priority: PRIORITY,
-    keybindings: toKeybindings(visualActive ? VISUAL_BINDINGS : NORMAL_BINDINGS),
-  })
+  keyHandlers = [
+    bike.keybindings.addKeyHandler({ keymap: 'block-mode', priority: PRIORITY, handle: guardKey(handleBlockKey) }),
+    bike.keybindings.addKeyHandler({ keymap: 'text-mode', priority: PRIORITY, handle: guardKey(handleTextKey) }),
+  ]
+}
+
+function guardKey(handle: (event: Key) => boolean): (event: Key) => boolean {
+  return (event) => {
+    try {
+      return handle(event)
+    } catch (error) {
+      parser.reset()
+      console.error(`[Vim] key ${event.key} failed:`, error)
+      return true
+    }
+  }
+}
+
+function handleBlockKey({ key, editor, selection }: Key): boolean {
+  syncVisual()
+  const visual = isVisual(editor)
+  // A half-typed command does not carry over to another editor or mode.
+  const owner = `${editor.id} ${visual}`
+  if (owner !== parserOwner) parser.reset()
+  parserOwner = owner
+
+  const result = parser.feed(key, visual ? VISUAL_BINDINGS : NORMAL_BINDINGS)
+  if (result.type === 'run') perform(result.command, { editor, selection: selection ?? editor.selection })
+  return result.type !== 'pass'
+}
+
+function handleTextKey({ key, editor, selection }: Key): boolean {
+  parser.reset()
+  if (key !== 'control-w') return false
+  bike.commands.performCommand('text:delete-word-backward', { editor, selection: selection ?? editor.selection })
+  return true
+}
+
+let lastChange: ParsedCommand | undefined
+
+function perform(command: ParsedCommand, context: CommandContext): void {
+  const { binding, count, register } = command
+  if (binding.repeat === 'record') lastChange = command
+  else if (binding.repeat === 'clear') lastChange = undefined
+
+  const times = binding.times ? Math.min(count ?? 1, 100) : 1
+  setRequest({ count, register })
+  try {
+    for (let i = 0; i < times; i++) {
+      const selection = i === 0 ? context.selection : context.editor?.selection
+      if (!bike.commands.performCommand(binding.command, { ...context, selection })) break
+    }
+  } finally {
+    takeRequest()
+  }
+}
+
+/** `.`: perform the last change again; a new count replaces the recorded one. */
+function repeatLastChange(context: CommandContext): boolean {
+  const { count } = takeRequest()
+  if (!lastChange) {
+    context.editor?.showStatusMessage('Vim: nothing to repeat', 2000)
+    return true
+  }
+  perform({ ...lastChange, count: count ?? lastChange.count }, context)
+  return true
 }
 
 // MARK: - Editors
@@ -132,10 +200,17 @@ function commands(): Record<string, CommandAction> {
     'vim:.delete-to-first': (context) => operate(context, 'delete', firstRow),
     'vim:.delete-to-last': (context) => operate(context, 'delete', lastRow),
     'vim:change': (context) => operate(context, 'change', (editor, block, count) => down(editor, block.head, (count ?? 1) - 1)),
+    'vim:.change-down': (context) => operate(context, 'change', nextRow, true),
+    'vim:.change-up': (context) => operate(context, 'change', prevRow, true),
+    'vim:.indent': (context) => shift(context, 'row:block-indent'),
+    'vim:.outdent': (context) => shift(context, 'row:block-outdent'),
+    'vim:repeat': repeatLastChange,
 
-    // Register
-    'vim:paste-below': (context) => withBlock(context, ({ editor, head }, count) => paste(editor, head, false, count ?? 1)),
-    'vim:paste-above': (context) => withBlock(context, ({ editor, head }, count) => paste(editor, head, true, count ?? 1)),
+    // Registers
+    'vim:paste-below': (context) =>
+      withBlock(context, ({ editor, head, register }, count) => paste(editor, head, false, count ?? 1, register)),
+    'vim:paste-above': (context) =>
+      withBlock(context, ({ editor, head, register }, count) => paste(editor, head, true, count ?? 1, register)),
 
     // Insert mode
     'vim:insert': (context) => withBlock(context, ({ editor, head }) => leaveVisualThen(insertCaret(editor, head, false))),
@@ -156,36 +231,36 @@ function commands(): Record<string, CommandAction> {
         return true
       }),
     'vim:.visual-yank': (context) =>
-      withVisualBlock(context, ({ editor, selection }) => {
+      withVisualBlock(context, ({ editor, selection, register }) => {
         const range = rangeOf(selection)
         if (!range) return true
-        yank(range.cover)
+        yank(range.cover, register)
         exitVisual()
         editor.selectRows(range.start)
         return true
       }),
     'vim:.visual-delete': (context) =>
-      withVisualBlock(context, ({ editor, selection }) => {
+      withVisualBlock(context, ({ editor, selection, register }) => {
         const range = rangeOf(selection)
         if (!range) return true
-        yank(range.cover)
+        yank(range.cover, register)
         remove(editor, range)
         exitVisual()
         return true
       }),
     'vim:.visual-change': (context) =>
-      withVisualBlock(context, ({ editor, selection }) => {
+      withVisualBlock(context, ({ editor, selection, register }) => {
         const range = rangeOf(selection)
         if (!range) return true
-        change(editor, range)
+        change(editor, range, register)
         exitVisual()
         return true
       }),
     'vim:.visual-paste': (context) =>
-      withVisualBlock(context, ({ editor, selection }) => {
+      withVisualBlock(context, ({ editor, selection, register }) => {
         const range = rangeOf(selection)
         if (!range) return true
-        replaceWithRegister(editor, range)
+        replaceWithRegister(editor, range, register)
         exitVisual()
         return true
       }),
@@ -194,7 +269,6 @@ function commands(): Record<string, CommandAction> {
     'vim:normal-mode': (context) => {
       const editor = context.editor
       if (!editor) return false
-      clearCount()
       exitVisual()
       const selection = context.selection ?? editor.selection
       if (!selection) return false
@@ -207,7 +281,7 @@ function commands(): Record<string, CommandAction> {
       const enabled = !keybindingsEnabled()
       setKeybindingsEnabled(enabled)
       exitVisual()
-      installKeybindings(false)
+      installKeyHandlers()
       context.editor?.showStatusMessage(`Vim keybindings ${enabled ? 'on' : 'off'}`, 2000)
       return true
     },
@@ -220,11 +294,6 @@ function commands(): Record<string, CommandAction> {
       return true
     },
   }
-
-  for (let digit = 0; digit <= 9; digit++) {
-    table[`vim:.count-${digit}`] = () => pushCountDigit(digit)
-  }
-
 
   const guarded: Record<string, CommandAction> = {}
   for (const [name, action] of Object.entries(table)) guarded[name] = guard(name, action)
@@ -247,19 +316,18 @@ function guard(name: string, action: CommandAction): CommandAction {
 
 // MARK: - Command helpers
 
-/** Run `body` with the block selection; every command consumes the pending count. */
+/** Run `body` with the block selection and the count and register typed before the command. */
 function withBlock(context: CommandContext, body: (block: Block, count: number | undefined) => boolean): boolean {
   syncVisual()
   const block = blockOf(context)
-  const count = takeCount()
+  const { count, register } = takeRequest()
   if (!block) return false
-  return body(block, count)
+  return body({ ...block, register }, count)
 }
 
 /**
  * Visual-only commands: if visual mode is not actually on for this editor
- * (a stale keymap after leaving block mode behind the extension's back),
- * restore the normal keymap and swallow the key.
+ * (it ended behind the extension's back), do nothing.
  */
 function withVisualBlock(context: CommandContext, body: (block: Block) => boolean): boolean {
   return withBlock(context, (block) => {
@@ -359,18 +427,28 @@ function operate(context: CommandContext, op: 'yank' | 'delete' | 'change', targ
     if (!range) return true
     switch (op) {
       case 'yank':
-        yank(range.cover)
+        yank(range.cover, block.register)
         editor.selectRows(block.anchor, block.head)
         break
       case 'delete':
-        yank(range.cover)
+        yank(range.cover, block.register)
         remove(editor, range)
         break
       case 'change':
-        change(editor, range)
+        change(editor, range, block.register)
         break
     }
     exitVisual()
+    return true
+  })
+}
+
+/** `>>` / `<<`: shift the selected rows (count = more rows down), then restore the selection. */
+function shift(context: CommandContext, command: string): boolean {
+  return withBlock(context, ({ editor, anchor, head }, count) => {
+    editor.selectRows(anchor, down(editor, head, (count ?? 1) - 1))
+    bike.commands.performCommand(command, { editor, selection: editor.selection })
+    editor.selectRows(anchor, head)
     return true
   })
 }

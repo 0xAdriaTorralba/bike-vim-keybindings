@@ -87,77 +87,75 @@
         </ul>
       </li>
       <li id="vimtest-024" data-type="heading">
-        <p>Counts</p>
-        <ul>
-          <li id="vimtest-025" data-type="task">
-            <p><code>0</code> — Press 0 alone: nothing happens (Bike keeps its own behaviour). Press 1 0 j from the top: ten rows down, or the last row.</p>
-          </li>
-          <li id="vimtest-026" data-type="task">
-            <p><code>1</code> (Bike: <code>1-9</code>) — Press 3 then j from &quot;Alpha&quot;: &quot;Beta&quot; is selected (three visible rows down).</p>
-          </li>
-        </ul>
-      </li>
-      <li id="vimtest-027" data-type="heading">
         <p>Folding and hoisting</p>
         <ul>
-          <li id="vimtest-028" data-type="task">
+          <li id="vimtest-025" data-type="task">
             <p><code>zo</code> (Bike: <code>z o</code>) — On a collapsed &quot;Alpha&quot; press z o: it expands.</p>
           </li>
-          <li id="vimtest-029" data-type="task">
+          <li id="vimtest-026" data-type="task">
             <p><code>zc</code> (Bike: <code>z c</code>) — On an expanded &quot;Alpha&quot; press z c: it collapses; &quot;Alpha 1&quot; and &quot;Alpha 2&quot; disappear.</p>
           </li>
-          <li id="vimtest-030" data-type="task">
+          <li id="vimtest-027" data-type="task">
             <p><code>za</code> (Bike: <code>z a</code>) — Press z a twice on &quot;Alpha&quot;: collapsed, then expanded again.</p>
           </li>
-          <li id="vimtest-031" data-type="task">
+          <li id="vimtest-028" data-type="task">
             <p><code>zR</code> (Bike: <code>z shift-r</code>) — Collapse a few rows, press z R: everything expands.</p>
           </li>
-          <li id="vimtest-032" data-type="task">
+          <li id="vimtest-029" data-type="task">
             <p><code>zM</code> (Bike: <code>z shift-m</code>) — Press z M: every row with children collapses. Press z R to recover.</p>
           </li>
-          <li id="vimtest-033" data-type="task">
+          <li id="vimtest-030" data-type="task">
             <p><code>L</code> (Bike: <code>shift-l</code>) — On &quot;Alpha&quot; press L: the editor focuses in on Alpha (its children become the top level). Press H: focus out to the whole document.</p>
           </li>
-          <li id="vimtest-034" data-type="task">
+          <li id="vimtest-031" data-type="task">
             <p><code>H</code> (Bike: <code>shift-h</code>) — While focused in, press H: back out one level. At the document level H does nothing.</p>
           </li>
         </ul>
       </li>
-      <li id="vimtest-035" data-type="heading">
+      <li id="vimtest-032" data-type="heading">
         <p>Operators</p>
         <ul>
-          <li id="vimtest-036" data-type="task">
+          <li id="vimtest-033" data-type="task">
             <p><code>yy</code> (Bike: <code>y y</code>) — On &quot;Alpha&quot; press y y: nothing visible changes, selection stays. Then on &quot;Gamma&quot; press p: a copy of Alpha with all its children, still a heading, appears after Gamma.</p>
           </li>
-          <li id="vimtest-037" data-type="task">
+          <li id="vimtest-034" data-type="task">
             <p><code>yj</code> (Bike: <code>y j</code>) — On &quot;Alpha 2&quot; press y j: selection stays on Alpha 2. On &quot;Gamma&quot; press p: &quot;Alpha 2&quot; and &quot;Beta&quot; appear after Gamma.</p>
           </li>
-          <li id="vimtest-038" data-type="task">
+          <li id="vimtest-035" data-type="task">
             <p><code>yk</code> (Bike: <code>y k</code>) — With &quot;Alpha&quot; expanded, on &quot;Beta&quot; press y k: &quot;Alpha 2&quot; and &quot;Beta&quot; are yanked. On &quot;Gamma&quot; press p: both appear after Gamma, at the same level as each other.</p>
           </li>
-          <li id="vimtest-039" data-type="task">
+          <li id="vimtest-036" data-type="task">
             <p><code>ygg</code> (Bike: <code>y g g</code>) — On &quot;Beta&quot; press y g g, then G and p: everything from the document start through Beta is pasted at the end (rows inside a copied parent are not duplicated).</p>
           </li>
-          <li id="vimtest-040" data-type="task">
+          <li id="vimtest-037" data-type="task">
             <p><code>yG</code> (Bike: <code>y shift-g</code>) — On &quot;Beta&quot; press y G, then g g and P: Beta through the last row are pasted at the top.</p>
           </li>
-          <li id="vimtest-041" data-type="task">
+          <li id="vimtest-038" data-type="task">
             <p><code>dd</code> (Bike: <code>d d</code>) — On &quot;Alpha 2&quot; (a @done task) press d d: it disappears, &quot;Beta&quot; is selected. Press P: it comes back above Beta, still done. Press u: paste undone.</p>
           </li>
-          <li id="vimtest-042" data-type="task">
+          <li id="vimtest-039" data-type="task">
             <p><code>dj</code> (Bike: <code>d j</code>) — On &quot;Beta&quot; press d j: Beta and the row below vanish. On the last row of the document d j does nothing.</p>
           </li>
-          <li id="vimtest-043" data-type="task">
+          <li id="vimtest-040" data-type="task">
             <p><code>dk</code> (Bike: <code>d k</code>) — On &quot;Gamma&quot; press d k: Gamma and the row above vanish; the row before them is selected.</p>
           </li>
-          <li id="vimtest-044" data-type="task">
+          <li id="vimtest-041" data-type="task">
             <p><code>dgg</code> (Bike: <code>d g g</code>) — On the second row press d g g: the first two rows vanish. Press u to undo.</p>
           </li>
-          <li id="vimtest-045" data-type="task">
+          <li id="vimtest-042" data-type="task">
             <p><code>dG</code> (Bike: <code>d shift-g</code>) — On &quot;Gamma&quot; press d G: everything from Gamma to the end vanishes; the previous row is selected. Press u to undo.</p>
           </li>
-          <li id="vimtest-046" data-type="task">
+          <li id="vimtest-043" data-type="task">
             <p><code>cc</code> (Bike: <code>c c</code>) — On &quot;Beta&quot; press c c: the text clears, the row keeps its heading style, the caret blinks at the start and the status bar shows -- INSERT --. Type something, press Escape. Press p: the old &quot;Beta&quot; is pasted below.</p>
+          </li>
+          <li id="vimtest-044" data-type="task">
+            <p><code>cj</code> (Bike: <code>c j</code>) — On &quot;Beta&quot; press c j: Beta and the row below become one empty row in insert mode. Escape, then u to recover.</p>
+          </li>
+          <li id="vimtest-045" data-type="task">
+            <p><code>ck</code> (Bike: <code>c k</code>) — On &quot;Gamma&quot; press c k: Gamma and the row above become one empty row in insert mode. Escape, then u to recover.</p>
+          </li>
+          <li id="vimtest-046" data-type="task">
+            <p><code>.</code> — On &quot;Beta&quot; press d d, then .: the next row vanishes too. Press 2 .: two more. Press 3 u: all back.</p>
           </li>
         </ul>
       </li>
@@ -304,44 +302,73 @@
         </ul>
       </li>
       <li id="vimtest-091" data-type="heading">
-        <p>Palette-only commands</p>
+        <p>Counts, registers and cancelled keys</p>
         <ul>
           <li id="vimtest-092" data-type="task">
-            <p><code>vim:toggle-keybindings</code> — Turn the vim keybindings off or on without disabling the extension</p>
+            <p><code>3j</code> — From &quot;Alpha&quot; (expanded) press 3 then j: three visible rows down.</p>
           </li>
           <li id="vimtest-093" data-type="task">
+            <p><code>d3j</code> — On &quot;Alpha&quot; collapsed press d 3 j: four rows vanish. Press u: they come back.</p>
+          </li>
+          <li id="vimtest-094" data-type="task">
+            <p><code>&quot;ayy</code> — On &quot;Beta&quot; press &quot; a y y, on &quot;Gamma&quot; press y y, then &quot; a p: Beta is pasted. Press p: Gamma is pasted.</p>
+          </li>
+          <li id="vimtest-095" data-type="task">
+            <p><code>&quot;Ayy</code> — On &quot;Delta&quot; press &quot; A y y, then &quot; a p: Beta and Delta are pasted.</p>
+          </li>
+          <li id="vimtest-096" data-type="task">
+            <p>Press d, then Escape, then j: nothing is deleted, the selection moves down.</p>
+          </li>
+          <li id="vimtest-097" data-type="task">
+            <p>Press d, then ⌘S: Bike saves; the next d waits for a motion again.</p>
+          </li>
+          <li id="vimtest-098" data-type="task">
+            <p>Symbols on your keyboard layout: &quot; / . &gt; &lt; all work with the keys you normally type them with.</p>
+          </li>
+          <li id="vimtest-099" data-type="task">
+            <p><code>Control-w</code> — In insert mode after &quot;one two&quot; press Control-w: &quot;two&quot; is deleted.</p>
+          </li>
+        </ul>
+      </li>
+      <li id="vimtest-100" data-type="heading">
+        <p>Palette-only commands</p>
+        <ul>
+          <li id="vimtest-101" data-type="task">
+            <p><code>vim:toggle-keybindings</code> — Turn the vim keybindings off or on without disabling the extension</p>
+          </li>
+          <li id="vimtest-102" data-type="task">
             <p><code>vim:toggle-mode-indicator</code> — Show or hide the -- INSERT -- / -- VISUAL -- status bar message</p>
           </li>
         </ul>
       </li>
-      <li id="vimtest-094" data-type="heading">
+      <li id="vimtest-103" data-type="heading">
         <p>Extension lifecycle</p>
         <ul>
-          <li id="vimtest-095" data-type="task">
+          <li id="vimtest-104" data-type="task">
             <p>Escape from insert mode using Bike&apos;s own handling (no vim binding in text mode): the -- INSERT -- message disappears and vim keys work again immediately.</p>
           </li>
-          <li id="vimtest-096" data-type="task">
+          <li id="vimtest-105" data-type="task">
             <p>Bike &gt; Extensions Explorer: disable Vim Keybindings. j/k/dd do what Bike does by default (nothing vim-ish). Re-enable: vim keys are back without restarting Bike.</p>
           </li>
-          <li id="vimtest-097" data-type="task">
+          <li id="vimtest-106" data-type="task">
             <p>Command palette (⇧⌘P) › &quot;Vim: Toggle Keybindings&quot;: same as above but without disabling the extension; the status bar confirms on/off. Toggle back on.</p>
           </li>
-          <li id="vimtest-098" data-type="task">
+          <li id="vimtest-107" data-type="task">
             <p>Command palette › &quot;Vim: Toggle Mode Indicator&quot;: the -- INSERT -- / -- VISUAL -- messages stop; toggle again to restore.</p>
           </li>
-          <li id="vimtest-099" data-type="task">
+          <li id="vimtest-108" data-type="task">
             <p>Two windows: y y a row in this document, open another document, p there: the row (with children) is pasted. The register is shared.</p>
           </li>
-          <li id="vimtest-100" data-type="task">
+          <li id="vimtest-109" data-type="task">
             <p>Visual mode then switch window: v here, click another window, come back: visual mode is off (no -- VISUAL --, y needs y y again).</p>
           </li>
-          <li id="vimtest-101" data-type="task">
+          <li id="vimtest-110" data-type="task">
             <p>Click into a row while in visual mode: the caret appears, -- VISUAL -- goes away, -- INSERT -- shows.</p>
           </li>
-          <li id="vimtest-102" data-type="task">
+          <li id="vimtest-111" data-type="task">
             <p>Bike &gt; Logs Explorer with &quot;vim-keybindings&quot; checked: no [Vim] errors appeared during this pass.</p>
           </li>
-          <li id="vimtest-103" data-type="task">
+          <li id="vimtest-112" data-type="task">
             <p>Keys the extension does not bind (for example x in normal mode, or w, b, e) still do whatever Bike does by default.</p>
           </li>
         </ul>

@@ -1,11 +1,12 @@
 # Vim Keybindings for Bike 2
 
 Vim-style modal editing for the [Bike Outliner](https://www.hogbaysoftware.com/bike/) — `hjkl` over rows,
-counts, `dd` / `yy` / `p` with an outline-aware register, `cc`, `o` / `O`, folding on `h` / `l` and `z`, and a
+counts, `dd` / `yy` / `p` with outline-aware registers, `.` repeat, `cc`, `o` / `O`, folding on `h` / `l` and `z`, and a
 visual (row) mode. Bike's block mode is normal mode, Bike's text mode is insert mode; nothing about how
 Bike edits text changes.
 
-Needs Bike 2 build 312 or later (extension API 0.77.0). Vim-style keys apply to rows, not to characters inside a row: once you are typing, you are in Bike.
+Needs Bike 2 build 312 or later (extension API 0.77.0) with an active license; without one Bike does not load
+extensions. Vim-style keys apply to rows, not to characters inside a row: once you are typing, you are in Bike.
 
 ## Install
 
@@ -32,12 +33,14 @@ shows `-- INSERT --` / `-- VISUAL --` while those modes are active (turn that of
 Indicator**). In normal mode `Escape` clears a pending count and collapses a multi-row selection to its head
 row — it never drops you back into text mode.
 
-Keys the extension does not bind keep whatever Bike does with them.
+Keys the extension does not bind keep whatever Bike does with them. The keys below are read before Bike's own
+keybindings and before `keybindings.json`, so to get one of them back, turn the vim keybindings off.
 
 ## Keymap
 
-Multi-key sequences are typed one key after another. A count typed before a motion or operator repeats it
-(`3j`, `2dd`, `3p`); `0` is only a digit while a count is pending.
+Multi-key sequences are typed one key after another. A count goes before a command (`3j`, `2dd`, `3p`) or
+between an operator and its motion (`d3j`); two counts multiply (`2d3j` is `d6j`). `0` is only a digit while a
+count is pending. `Escape` or an unknown key cancels a half-typed command.
 
 ### Motions
 
@@ -57,7 +60,7 @@ Multi-key sequences are typed one key after another. A count typed before a moti
 | `zR` / `zM` | Expand all / collapse all (Bike's `fold:expand-all`, `fold:collapse-all`) |
 | `L` / `H` | Focus in on the row (hoist) / focus out one level |
 
-### Operators and the register
+### Operators and registers
 
 | Keys | Action |
 |---|---|
@@ -66,11 +69,16 @@ Multi-key sequences are typed one key after another. A count typed before a moti
 | `dd` | Delete the selected rows (children included) into the register |
 | `dj` `dk` `dgg` `dG` | Delete from the cursor through the motion |
 | `cc` | Clear the row's text (type, attributes and children stay) and enter insert mode; the old text goes to the register |
+| `cj` `ck` | The same for this row and the next / previous one: they become one empty row |
 | `p` / `P` | Paste the register after the selected row (below its subtree) / before it |
+| `"a` … `"z` | Use a named register for the next yank, delete, change or paste: `"ayy`, `"ap` |
+| `"A` … `"Z` | Append to the named register: `"Ayy` |
+| `.` | Repeat the last delete, paste, indent or outdent; `3.` replaces its count |
 
 Yank and delete copy whole subtrees with their row types and attributes, so a done task or a heading round-trips
-intact. Rows covered by another selected row are copied once, not twice. The register is shared by all windows,
-so you can `yy` in one document and `p` in another. It is not the system clipboard — Bike's own `⌘C` / `⌘V`
+intact. Rows covered by another selected row are copied once, not twice. Registers are shared by all windows,
+so you can `yy` in one document and `p` in another. The plain register always holds the last yank or delete, named or not.
+Registers last until Bike quits. They are not the system clipboard — Bike's own `⌘C` / `⌘V`
 still work as before.
 
 ### Insert mode
@@ -81,6 +89,7 @@ still work as before.
 | `a` / `A` | Caret at the end of the row |
 | `o` | New row below (as first child when the row is expanded, like the row Bike would show under the cursor) |
 | `O` | New row above |
+| `Control-w` | Delete the word before the caret |
 | `Escape` | Back to normal mode — handled by Bike |
 
 ### Visual mode
@@ -104,9 +113,9 @@ coming to the front).
 
 | Keys | Command |
 |---|---|
-| `u` / `Control-r` | Undo / redo |
+| `u` / `Control-r` | Undo / redo (with a count: that many times) |
 | `/` `n` `N` | Find, find next, find previous |
-| `>>` / `<<` | Indent / outdent the selected rows |
+| `>>` / `<<` | Indent / outdent the selected rows (with a count: that many rows down) |
 
 ### Commands without a default key
 
@@ -119,9 +128,10 @@ Both are in the command palette (`⇧⌘P`) and remember their state across laun
 
 - Character motions inside a row (`w` `b` `e` `0` `$` `f`), text objects (`iw`, `ip`), and `x` / `s` / `r` on
   characters — inside a row Bike's own editing applies.
-- `.` repeat, macros (`q` / `@`), marks (`m` / `'`), named registers (`"a`), `:` ex commands, search with
+- `.` for typed text (`cc`, `o`, `i` …) and for visual-mode changes: after one of those `.` does nothing.
+- Macros (`q` / `@`), marks (`m` / `'`), `:` ex commands, search with
   `?`, and `Ctrl-d` / `Ctrl-u` paging.
-- Yanking to the system clipboard. `yy` fills the extension's register only; use `⌘C` for the clipboard.
+- Yanking to the system clipboard. `yy` fills the extension's registers only; use `⌘C` for the clipboard.
 
 ## Development
 
@@ -139,10 +149,11 @@ The extension lives in `src/vim-keybindings.bkext/`:
 
 - `app/keymap.ts` — every binding as data (normal and visual sets); the README tables and
   `manual-test.bike` follow from it.
-- `app/state.ts` — pending count, the register, visual-mode state, the status bar indicator, settings.
+- `app/parser.ts` — turns key presses into commands: counts, registers, operator + motion.
+- `app/state.ts` — the registers, visual-mode state, the status bar indicator, settings.
 - `app/motions.ts` — row navigation over visible rows; the *cover rows* of a selection.
 - `app/operators.ts` — yank, delete, change, paste, insert, open.
-- `app/main.ts` — commands, keybinding install / swap, editor observers.
+- `app/main.ts` — commands, key handlers, `.`, editor observers.
 - `tests/vim.test.ts` — runs inside Bike through `npm test`.
 
 `manual-test.bike` is an outline with one checkbox per binding plus the awkward cases (deep nesting, a
@@ -157,7 +168,9 @@ Things learned about the Bike 2 API on the way, in case you build on this:
 - `editor.outline.root.id` is `0` in every outline. Key per-editor state by `editor.id` (build 312).
 - Before build 312, assigning another row's text to `row.text` could crash Bike, and so could a command reached
   through `bike.commands.performCommand` from a `bike-ext test` test.
-- Key sequences use `control-`, not `ctrl-` (`ctrl-r` is silently ignored); `shift->` is the spelling for `>`.
+- `bike.keybindings.addKeyHandler` (build 312) sees every key first, one at a time, so the extension parses
+  vim input itself instead of listing each sequence as a keybinding.
+- Keys use `control-`, not `ctrl-` (`ctrl-r` is silently ignored).
 
 ## License
 

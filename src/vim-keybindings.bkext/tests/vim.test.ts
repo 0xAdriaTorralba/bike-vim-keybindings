@@ -1,17 +1,43 @@
 import { Outline, OutlineEditor, Row } from 'bike/app'
+import { NORMAL_BINDINGS, VISUAL_BINDINGS } from '../app/keymap'
+import { KeyParser } from '../app/parser'
 
-// Tests drive the extension through its commands: keystrokes cannot be
-// synthesized, but every keybinding maps to one of these commands. They are
-// performed through `bike.commands.performCommand`, as a keybinding would.
+// Key presses cannot be synthesized, so `press` feeds keys to the function
+// Bike's key handler calls (shared through `context`). `run` performs a command
+// through `bike.commands.performCommand`, as the command palette would.
+
+type Mode = 'normal' | 'insert' | 'visual'
+type Key = { key: string; editor: OutlineEditor }
+type Vim = {
+  handleBlockKey(event: Key): boolean
+  handleTextKey(event: Key): boolean
+  modeOf(editor: OutlineEditor): Mode
+}
+
+function vim(): Vim {
+  const hook = (context as unknown as Record<string, unknown>)['vim'] as Vim | undefined
+  if (!hook) throw new Error('extension is not active (Bike without an active license does not load extensions)')
+  return hook
+}
+
+/** Press space-separated keys; returns whether the last one was consumed. */
+function press(keys: string, editor: OutlineEditor): boolean {
+  let consumed = false
+  for (const key of keys.split(' ')) {
+    const text = editor.selection && editor.selection.type !== 'block'
+    consumed = text ? vim().handleTextKey({ key, editor }) : vim().handleBlockKey({ key, editor })
+  }
+  return consumed
+}
+
+function mode(editor: OutlineEditor): Mode {
+  return vim().modeOf(editor)
+}
 
 type Fixture = { a: Row; a1: Row; a1a: Row; a2: Row; b: Row; c: Row }
 
 function run(command: string, editor: OutlineEditor): boolean | undefined {
   return bike.commands.performCommand(command, { editor, selection: editor.selection })
-}
-
-function count(editor: OutlineEditor, n: number): void {
-  for (const digit of String(n)) run(`vim:.count-${digit}`, editor)
 }
 
 /**
@@ -56,17 +82,6 @@ function topLevel(editor: OutlineEditor): string[] {
   return editor.outline.root.children.map((row) => row.text.string)
 }
 
-function keys(): string {
-  return bike.keybindings.toString()
-}
-
-/** True when some key sequence is currently bound to the command. */
-function bound(command: string): boolean {
-  return keys()
-    .split('\n')
-    .some((line) => line.includes(`: ${command},`))
-}
-
 /** The block selection's anchor and head, or a failure. */
 function block(editor: OutlineEditor): { anchor: Row; head: Row } {
   const selection = editor.selection
@@ -107,14 +122,83 @@ describe('vim: fixture sanity', () => {
     assert.equal(branch.firstChild!.firstChild!.firstChild!.text.string, 'A1a')
   })
 
-  it('registers its commands and keybindings with Bike', () => {
+  it('registers its commands with Bike', () => {
     assert(bike.commands.toString().includes('vim:move-down'), 'command should be registered')
-    assert(bound('vim:move-down'), 'keybinding should be registered')
-    assert(bound('edit:redo'), 'control-r should be bound to redo')
-    assert(bound('row:block-indent'), '>> should be bound')
     editor.selectRows(f.a)
-    assert.equal(bike.commands.performCommand('vim:move-down', { editor, selection: editor.selection }), true)
+    assert.equal(run('vim:move-down', editor), true)
     assert.equal(selectedRow(editor), 'A1')
+  })
+
+  it('binds only commands that exist', () => {
+    const commands = new Set(bike.commands.toString().split('\n').map((line) => line.trim()))
+    for (const { command } of [...NORMAL_BINDINGS, ...VISUAL_BINDINGS]) {
+      assert(commands.has(command), `${command} should be registered`)
+    }
+  })
+})
+
+describe('vim: key parser', () => {
+  const parse = (keys: string, bindings = NORMAL_BINDINGS): string => {
+    const parser = new KeyParser()
+    let last = ''
+    for (const key of keys.split(' ')) {
+      const result = parser.feed(key, bindings)
+      last = result.type
+      if (result.type === 'run') {
+        const { binding, count, register } = result.command
+        last = [binding.vim, count, register].filter((part) => part !== undefined).join(' ')
+      }
+    }
+    return parser.pending ? `${last} pending` : last
+  }
+
+  it('reads counts before and inside an operator', () => {
+    assert.equal(parse('3 j'), 'j 3')
+    assert.equal(parse('1 0 j'), 'j 10')
+    assert.equal(parse('d 3 j'), 'dj 3')
+    assert.equal(parse('2 d 3 j'), 'dj 6')
+    assert.equal(parse('d 1 0 d'), 'dd 10')
+    assert.equal(parse('d 2 g g'), 'dgg 2')
+    assert.equal(parse('9 9 9 9 9 j'), 'j 9999')
+  })
+
+  it('does not read a leading 0, or a digit after g or z, as a count', () => {
+    assert.equal(parse('0'), 'pass')
+    assert.equal(parse('d 0'), 'consumed')
+    assert.equal(parse('g 3'), 'consumed')
+    assert.equal(parse('z 3'), 'consumed')
+  })
+
+  it('reads registers before or after the count', () => {
+    assert.equal(parse('shift-" a y y'), 'yy a')
+    assert.equal(parse('" a 3 y y'), 'yy 3 a')
+    assert.equal(parse('3 " a y y'), 'yy 3 a')
+    assert.equal(parse('" shift-a y y'), 'yy A')
+    assert.equal(parse('" " p'), 'p "')
+    assert.equal(parse('" 1'), 'consumed')
+  })
+
+  it('accepts shifted symbols in either spelling', () => {
+    assert.equal(parse('shift-> shift->'), '>>')
+    assert.equal(parse('> >'), '>>')
+    assert.equal(parse('shift-/'), '/')
+    assert.equal(parse('shift-2'), 'pass')
+  })
+
+  it('cancels on an unknown key, and lets shortcuts through', () => {
+    assert.equal(parse('d x'), 'consumed')
+    assert.equal(parse('d x j'), 'j')
+    assert.equal(parse('3 command-s'), 'pass')
+    assert.equal(parse('d command-s j'), 'j')
+    assert.equal(parse('3 escape'), 'Esc')
+    assert.equal(parse('q'), 'pass')
+    assert.equal(parse('down'), 'pass')
+    assert.equal(parse('d'), 'consumed pending')
+  })
+
+  it('uses single-key operators in visual mode', () => {
+    assert.equal(parse('" b y', VISUAL_BINDINGS), 'y b')
+    assert.equal(parse('2 j', VISUAL_BINDINGS), 'j 2')
   })
 })
 
@@ -149,20 +233,18 @@ describe('vim: motions', () => {
 
   it('a count repeats the motion (3j)', () => {
     editor.selectRows(f.a)
-    count(editor, 3)
-    run('vim:move-down', editor)
+    press('3 j', editor)
     assert.equal(selectedRow(editor), 'B')
   })
 
   it('multi-digit counts work and clamp (12k)', () => {
     editor.selectRows(f.c)
-    count(editor, 12)
-    run('vim:move-up', editor)
+    press('1 2 k', editor)
     assert.equal(selectedRow(editor), 'A')
   })
 
   it('0 without a pending count is not a count', () => {
-    assert.equal(run('vim:.count-0', editor), false)
+    assert.equal(press('0', editor), false)
     editor.selectRows(f.a)
     run('vim:move-down', editor)
     assert.equal(selectedRow(editor), 'A1')
@@ -170,8 +252,7 @@ describe('vim: motions', () => {
 
   it('a count is consumed by the command that follows it', () => {
     editor.selectRows(f.a)
-    count(editor, 2)
-    run('vim:move-down', editor)
+    press('2 j', editor)
     assert.equal(selectedRow(editor), 'A2')
     run('vim:move-down', editor)
     assert.equal(selectedRow(editor), 'B', 'second j should move one row')
@@ -187,11 +268,9 @@ describe('vim: motions', () => {
 
   it('NG and Ngg go to visible row N', () => {
     editor.selectRows(f.c)
-    count(editor, 2)
-    run('vim:goto-last', editor)
+    press('2 shift-g', editor)
     assert.equal(selectedRow(editor), 'A1')
-    count(editor, 4)
-    run('vim:goto-first', editor)
+    press('4 g g', editor)
     assert.equal(selectedRow(editor), 'B')
   })
 
@@ -207,8 +286,7 @@ describe('vim: motions', () => {
 
   it('Escape collapses a multi-row selection to its head and clears the count', () => {
     editor.selectRows(f.a, f.a1)
-    count(editor, 2)
-    assert.equal(run('vim:normal-mode', editor), true)
+    assert.equal(press('2 escape', editor), true)
     assert.equal(selectedRows(editor).join(','), 'A1')
     run('vim:move-down', editor)
     assert.equal(selectedRow(editor), 'A2', 'the count should have been cleared')
@@ -315,8 +393,7 @@ describe('vim: register', () => {
     editor.selectRows(f.b)
     run('vim:yank', editor)
     editor.selectRows(f.c)
-    count(editor, 3)
-    run('vim:paste-below', editor)
+    press('3 p', editor)
     assert.equal(topLevel(editor).join(','), 'A,B,C,B,B,B')
   })
 
@@ -350,8 +427,7 @@ describe('vim: register', () => {
   it('3yy yanks three rows', () => {
     ;({ editor, f } = fresh())
     editor.selectRows(f.a1)
-    count(editor, 3)
-    run('vim:yank', editor)
+    press('3 y y', editor)
     assert.equal(selectedRows(editor).join(','), 'A1', 'yank restores the selection')
     editor.selectRows(f.c)
     run('vim:paste-below', editor)
@@ -402,8 +478,7 @@ describe('vim: delete', () => {
   it('2dd deletes two rows and selects the row after them', () => {
     ;({ editor, f } = fresh())
     editor.selectRows(f.a1)
-    count(editor, 2)
-    run('vim:delete', editor)
+    press('2 d d', editor)
     assert.equal(f.a.children.length, 0)
     assert.equal(selectedRow(editor), 'B')
   })
@@ -474,8 +549,7 @@ describe('vim: change', () => {
 
   it('2cc replaces two rows with one empty row', () => {
     editor.selectRows(f.b)
-    count(editor, 2)
-    run('vim:change', editor)
+    press('2 c c', editor)
     assert.equal(topLevel(editor).join(','), ',,A')
     assert.equal(caret(editor).row.id, f.b.id)
   })
@@ -529,22 +603,142 @@ describe('vim: insert mode', () => {
   })
 })
 
+describe('vim: keys', () => {
+  let editor: OutlineEditor
+  let f: Fixture
+
+  it('d3j and 2d2j delete that many rows below too', () => {
+    ;({ editor, f } = fresh())
+    editor.outline.insertRows(['D', 'E', 'F', 'G', 'H'], editor.outline.root)
+    editor.selectRows(f.b)
+    press('d 2 j', editor)
+    assert.equal(topLevel(editor).join(','), 'A,E,F,G,H')
+    press('u', editor)
+    editor.selectRows(f.b)
+    press('2 d 2 j', editor)
+    assert.equal(topLevel(editor).join(','), 'A,G,H')
+  })
+
+  it('cj changes this row and the next', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('c j', editor)
+    assert.equal(topLevel(editor).join(','), 'A,')
+    assert.equal(mode(editor), 'insert')
+  })
+
+  it('named registers keep their rows, and the unnamed one follows the last yank', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('" a y y', editor)
+    editor.selectRows(f.c)
+    press('y y', editor)
+    press('" a p', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C,B')
+    press('p', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C,B,C')
+  })
+
+  it('an uppercase register appends, children included', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('" q y y', editor)
+    editor.selectRows(f.a)
+    press('" shift-q y y', editor)
+    editor.selectRows(f.c)
+    press('" q p', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C,B,A')
+    assert.equal(editor.outline.root.lastChild!.children.length, 2)
+  })
+
+  it('visual d writes to a named register', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('v j " r d', editor)
+    assert.equal(topLevel(editor).join(','), 'A')
+    press('" r p', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C')
+  })
+
+  it('. repeats a delete, and a new count replaces the old one', () => {
+    ;({ editor, f } = fresh())
+    editor.outline.insertRows(['D', 'E', 'F', 'G'], editor.outline.root)
+    editor.selectRows(f.b)
+    press('d d .', editor)
+    assert.equal(topLevel(editor).join(','), 'A,D,E,F,G')
+    press('3 .', editor)
+    assert.equal(topLevel(editor).join(','), 'A,G')
+  })
+
+  it('. repeats a paste', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('y y p . 2 .', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,B,B,B,B,C')
+  })
+
+  it('. does not repeat an older delete after typing', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('d d i', editor)
+    editor.selectRows(f.c)
+    press('.', editor)
+    assert.equal(topLevel(editor).join(','), 'A,C')
+  })
+
+  it('>> and << take a count and keep the selection', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('2 > >', editor)
+    assert.equal(topLevel(editor).join(','), 'A')
+    assert.equal(f.a.children.map((row) => row.text.string).join(','), 'A1,A2,B,C')
+    assert.equal(selectedRows(editor).join(','), 'B')
+    press('2 < <', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C')
+  })
+
+  it('a count repeats undo', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('d d', editor)
+    press('d d', editor)
+    assert.equal(topLevel(editor).join(','), 'A')
+    press('2 u', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C')
+  })
+
+  it('a pending key does not leak into the next mode', () => {
+    ;({ editor, f } = fresh())
+    editor.selectRows(f.b)
+    press('d', editor)
+    editor.selectCaret(f.b, 0)
+    press('x', editor)
+    editor.selectRows(f.b)
+    press('d', editor)
+    assert.equal(topLevel(editor).join(','), 'A,B,C')
+    press('escape', editor)
+  })
+
+  it('ctrl-w deletes the word before the caret; other text keys are left to Bike', () => {
+    ;({ editor, f } = fresh())
+    f.b.text.replace([0, f.b.text.count], 'one two')
+    editor.selectCaret(f.b, 7)
+    assert.equal(press('control-w', editor), true)
+    assert.equal(f.b.text.string.trimEnd(), 'one')
+    assert.equal(press('w', editor), false)
+  })
+})
+
 describe('vim: visual mode', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  // Not asserted here: that the normal set is gone while visual mode is on.
-  // In test mode a binding set registered from the extension's own context
-  // (activation, observers) is not removed by a `dispose()` issued from a
-  // test, although it is in a running Bike (checked through the `bike` CLI).
-  // The manual test covers it.
-  it('v enters visual mode and swaps in the visual keymap', () => {
+  it('v enters visual mode', () => {
     ;({ editor, f } = fresh())
-    assert(!bound('vim:.visual-yank'), 'visual keymap should be off in normal mode')
-    assert(bound('vim:yank'), 'normal keymap should be on')
+    assert.equal(mode(editor), 'normal')
     editor.selectRows(f.b)
     run('vim:visual', editor)
-    assert(bound('vim:.visual-yank'), 'visual keymap should be on')
+    assert.equal(mode(editor), 'visual')
   })
 
   it('j extends the selection in visual mode', () => {
@@ -554,7 +748,7 @@ describe('vim: visual mode', () => {
 
   it('y yanks the selection, leaves visual mode and selects the first row', () => {
     run('vim:.visual-yank', editor)
-    assert(!bound('vim:.visual-yank'))
+    assert.equal(mode(editor), 'normal')
     assert.equal(selectedRows(editor).join(','), 'B')
     editor.selectRows(f.c)
     run('vim:paste-below', editor)
@@ -567,7 +761,7 @@ describe('vim: visual mode', () => {
     run('vim:move-down', editor)
     run('vim:.visual-delete', editor)
     assert.equal(topLevel(editor).join(','), 'A,B,C')
-    assert(!bound('vim:.visual-yank'))
+    assert.equal(mode(editor), 'normal')
   })
 
   it('v again leaves visual mode and collapses to the head row', () => {
@@ -575,7 +769,7 @@ describe('vim: visual mode', () => {
     run('vim:visual', editor)
     run('vim:move-down', editor)
     run('vim:visual', editor)
-    assert(!bound('vim:.visual-yank'))
+    assert.equal(mode(editor), 'normal')
     assert.equal(selectedRows(editor).join(','), 'A1')
   })
 
@@ -583,7 +777,7 @@ describe('vim: visual mode', () => {
     editor.selectRows(f.a)
     run('vim:visual', editor)
     run('vim:normal-mode', editor)
-    assert(!bound('vim:.visual-yank'))
+    assert.equal(mode(editor), 'normal')
     assert.equal(selectedRows(editor).join(','), 'A')
   })
 
@@ -595,7 +789,7 @@ describe('vim: visual mode', () => {
     run('vim:.visual-change', editor)
     assert.equal(topLevel(editor).join(','), 'A,')
     assert.equal(caret(editor).row.text.string, '')
-    assert(!bound('vim:.visual-yank'))
+    assert.equal(mode(editor), 'insert')
   })
 
   it('p replaces the selection with the register and yanks the replaced rows', () => {
@@ -617,10 +811,11 @@ describe('vim: visual mode', () => {
     ;({ editor, f } = fresh())
     editor.selectRows(f.b)
     run('vim:visual', editor)
-    assert(bound('vim:.visual-yank'))
+    assert.equal(mode(editor), 'visual')
     editor.selectCaret(f.b, 0)
     await new Promise((resolve) => setTimeout(resolve, 500))
-    assert(!bound('vim:.visual-yank'), 'visual keymap should be gone after entering text mode')
+    editor.selectRows(f.b)
+    assert.equal(mode(editor), 'normal', 'visual mode should be over after entering text mode')
   })
 })
 
@@ -631,11 +826,8 @@ describe('vim: settings', () => {
     bike.defaults.delete('probe')
   })
 
-  // Removal of the bindings is verified manually (see the note in the visual
-  // suite); what test mode can check is the persisted setting and the reinstall.
-  it('toggling the keybindings off persists the setting and toggling back restores them', () => {
+  it('toggling the keybindings persists the setting', () => {
     const editor = bike.testEditor()
-    assert(bound('vim:move-down'))
     try {
       run('vim:toggle-keybindings', editor)
       assert.equal(bike.defaults.get('enabled'), false, 'setting should be persisted as off')
@@ -643,6 +835,5 @@ describe('vim: settings', () => {
       run('vim:toggle-keybindings', editor)
     }
     assert.equal(bike.defaults.get('enabled'), true, 'setting should be persisted as on')
-    assert(bound('vim:move-down'), 'bindings should be back')
   })
 })

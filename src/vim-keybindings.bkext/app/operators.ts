@@ -12,10 +12,10 @@ export function copyRows(rows: Row[]): Outline {
   return new Outline(rows.flatMap((row) => row.descendantsWithSelf))
 }
 
-/** Copy the rows (subtrees included) into the register. */
-export function yank(cover: Row[]): void {
+/** Copy the rows (subtrees included) into the register (unnamed by default). */
+export function yank(cover: Row[], register?: string): void {
   if (cover.length === 0) return
-  setRegister(copyRows(cover))
+  setRegister(copyRows(cover), register)
 }
 
 /** First visible row after `end` that is not inside any of the rows being removed. */
@@ -46,8 +46,8 @@ export function remove(editor: OutlineEditor, range: RowRange, label = 'Vim: Del
  * vim `cc`: keep the first cover row, remove the rest, clear the kept row's
  * text (its type, attributes and children stay) and put the caret in it.
  */
-export function change(editor: OutlineEditor, range: RowRange): void {
-  yank(range.cover)
+export function change(editor: OutlineEditor, range: RowRange, register?: string): void {
+  yank(range.cover, register)
   const [keep, ...rest] = range.cover
   if (!keep) return
   editor.transaction({ label: 'Vim: Change', ...ANIMATE }, () => {
@@ -58,8 +58,8 @@ export function change(editor: OutlineEditor, range: RowRange): void {
 }
 
 /** Paste the register `count` times before `row` or after it (below its subtree). */
-export function paste(editor: OutlineEditor, row: Row, above: boolean, count: number): boolean {
-  const register = getRegister()
+export function paste(editor: OutlineEditor, row: Row, above: boolean, count: number, name?: string): boolean {
+  const register = getRegister(name)
   if (!register) {
     editor.showStatusMessage('Vim: register is empty', 2000)
     return true
@@ -78,8 +78,8 @@ export function paste(editor: OutlineEditor, row: Row, above: boolean, count: nu
 }
 
 /** vim visual `p`: swap the selected rows for the register; the replaced rows become the register. */
-export function replaceWithRegister(editor: OutlineEditor, range: RowRange): boolean {
-  const register = getRegister()
+export function replaceWithRegister(editor: OutlineEditor, range: RowRange, name?: string): boolean {
+  const register = getRegister(name)
   if (!register) {
     editor.showStatusMessage('Vim: register is empty', 2000)
     return true

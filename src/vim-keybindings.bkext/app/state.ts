@@ -37,46 +37,56 @@ export function setIndicatorEnabled(enabled: boolean): void {
   bike.defaults.set('modeIndicator', enabled)
 }
 
-// MARK: - Pending count
+// MARK: - Request
 //
-// One keyboard, one count: the count is global rather than per editor, which
-// also keeps it independent of the editor wrapper objects Bike hands out.
+// The count and the register typed before a command. The key handler sets them
+// just before it performs the command, and clears them right after, so a
+// command started from the palette never sees an old count.
 
-let pendingCount: number | undefined
-
-/** Append a digit to the pending count. A leading `0` is not a count. */
-export function pushCountDigit(digit: number): boolean {
-  if (pendingCount === undefined && digit === 0) return false
-  pendingCount = Math.min((pendingCount ?? 0) * 10 + digit, 9999)
-  return true
+export interface Request {
+  count?: number
+  register?: string
 }
 
-/** Read and clear the pending count. */
-export function takeCount(): number | undefined {
-  const count = pendingCount
-  pendingCount = undefined
-  return count
+let request: Request = {}
+
+export function setRequest(next: Request): void {
+  request = next
 }
 
-export function clearCount(): void {
-  pendingCount = undefined
+/** Read and clear the request. */
+export function takeRequest(): Request {
+  const current = request
+  request = {}
+  return current
 }
 
-// MARK: - Register
+// MARK: - Registers
 //
-// The unnamed register is an Outline holding copies of the yanked rows, built
-// with `copyRows` in operators.ts. `insertRows(outline, …)` copies it back
-// out. Shared by every editor, so you can yank in one window and paste in
-// another.
+// A register is an Outline holding copies of the yanked rows, built with
+// `copyRows` in operators.ts. `insertRows(outline, …)` copies it back out.
+// Shared by every editor, so you can yank in one window and paste in another.
+// `"` is the unnamed register: it always holds the last yank or delete.
 
-let register: Outline | undefined
+const UNNAMED = '"'
+const registers = new Map<string, Outline>()
 
-export function getRegister(): Outline | undefined {
-  return register
+export function getRegister(name = UNNAMED): Outline | undefined {
+  return registers.get(name.toLowerCase())
 }
 
-export function setRegister(outline: Outline | undefined): void {
-  register = outline
+/** Store rows in a register; an uppercase name appends to it. */
+export function setRegister(outline: Outline, name = UNNAMED): void {
+  const key = name.toLowerCase()
+  const existing = name !== key ? registers.get(key) : undefined
+  let content = outline
+  if (existing) {
+    content = new Outline()
+    content.insertRows(existing, content.root)
+    content.insertRows(outline, content.root)
+  }
+  registers.set(key, content)
+  registers.set(UNNAMED, content)
 }
 
 // MARK: - Visual mode
@@ -92,12 +102,6 @@ export function setRegister(outline: Outline | undefined): void {
 type VisualState = { editorId: string; editor: OutlineEditor; observer?: Disposable }
 
 let visual: VisualState | undefined
-let visualListener: ((active: boolean) => void) | undefined
-
-/** Called with `true` when visual mode starts and `false` when it ends. */
-export function onVisualChange(listener: (active: boolean) => void): void {
-  visualListener = listener
-}
 
 export function isVisualActive(): boolean {
   return visual !== undefined
@@ -120,7 +124,6 @@ export function enterVisual(editor: OutlineEditor): void {
     log('visual observer failed', error)
   }
   log('visual on')
-  visualListener?.(true)
   refreshIndicator(editor)
 }
 
@@ -130,7 +133,6 @@ export function exitVisual(): void {
   visual = undefined
   observer?.dispose()
   log('visual off')
-  visualListener?.(false)
   refreshIndicator(editor)
 }
 

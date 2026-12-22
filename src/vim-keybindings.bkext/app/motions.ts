@@ -8,6 +8,8 @@ export interface Block {
   anchor: Row
   /** The vim cursor: the moving end of the selection. */
   head: Row
+  /** Register typed before the command (`"a`), if any. */
+  register?: string
 }
 
 /**
