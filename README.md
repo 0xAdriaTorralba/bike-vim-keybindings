@@ -5,8 +5,7 @@ counts, `dd` / `yy` / `p` with an outline-aware register, `cc`, `o` / `O`, foldi
 visual (row) mode. Bike's block mode is normal mode, Bike's text mode is insert mode; nothing about how
 Bike edits text changes.
 
-Built for Bike 2 (build 293, extension API 0.64.0); the test suite also passes on build 311. Vim-style keys
-apply to rows, not to characters inside a row: once you are typing, you are in Bike.
+Needs Bike 2 build 312 or later (extension API 0.77.0). Vim-style keys apply to rows, not to characters inside a row: once you are typing, you are in Bike.
 
 ## Install
 
@@ -151,14 +150,13 @@ collapsed subtree, an empty row, done tasks, first and last rows). Open it with 
 manual-test.bike` and work through it after a change; Bike's Logs Explorer (with *vim-keybindings* checked)
 shows any `[Vim]` errors.
 
-Things learned about the Bike 2 (293) API on the way, in case you build on this:
+Things learned about the Bike 2 API on the way, in case you build on this:
 
-- `new Outline(rows)` and `insertRows([row])` copy a row's text, type and attributes but not its children;
-  the register is rebuilt level by level (`copyRows` in `operators.ts`).
-- Assigning `row.text = …` crashes Bike; mutate through `row.text.replace(…)` instead.
-- Before Bike 2 build 312, a command reached through `bike.commands.performCommand` from a `bike-ext test`
-  test died with `Fatal error: JSContext not available` as soon as it ran a transaction or showed a status
-  message. Build 312 fixed this; the tests now perform every command through `performCommand`.
+- `new Outline(rows)` and `insertRows(rows)` copy only the rows you list. Since build 312 they keep the nesting
+  when a row's parent is listed too, so `row.descendantsWithSelf` copies a branch (`copyRows` in `operators.ts`).
+- `editor.outline.root.id` is `0` in every outline. Key per-editor state by `editor.id` (build 312).
+- Before build 312, assigning another row's text to `row.text` could crash Bike, and so could a command reached
+  through `bike.commands.performCommand` from a `bike-ext test` test.
 - Key sequences use `control-`, not `ctrl-` (`ctrl-r` is silently ignored); `shift->` is the spelling for `>`.
 
 ## License

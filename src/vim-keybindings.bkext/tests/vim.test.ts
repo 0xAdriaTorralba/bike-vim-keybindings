@@ -3,8 +3,6 @@ import { Outline, OutlineEditor, Row } from 'bike/app'
 // Tests drive the extension through its commands: keystrokes cannot be
 // synthesized, but every keybinding maps to one of these commands. They are
 // performed through `bike.commands.performCommand`, as a keybinding would.
-// Each suite builds its fixture in its first test, after a run-loop tick, so
-// the test editor is ready.
 
 type Fixture = { a: Row; a1: Row; a1a: Row; a2: Row; b: Row; c: Row }
 
@@ -39,14 +37,9 @@ function fixture(editor: OutlineEditor): Fixture {
   return rows
 }
 
-function tick(ms = 0): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 /** A fresh test outline with the fixture in it. */
-async function fresh(): Promise<{ editor: OutlineEditor; f: Fixture }> {
+function fresh(): { editor: OutlineEditor; f: Fixture } {
   const editor = bike.testEditor()
-  await tick()
   return { editor, f: fixture(editor) }
 }
 
@@ -92,8 +85,8 @@ describe('vim: fixture sanity', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('lays out the rows as documented', async () => {
-    ;({ editor, f } = await fresh())
+  it('lays out the rows as documented', () => {
+    ;({ editor, f } = fresh())
     assert.equal(topLevel(editor).join(','), 'A,B,C')
     assert.equal(f.a.children.length, 2)
     assert(editor.isCollapsed(f.a1), 'A1 should be collapsed')
@@ -101,13 +94,17 @@ describe('vim: fixture sanity', () => {
     assert.equal(editor.nextFocused(f.a1)?.text.string, 'A2')
   })
 
-  it('Outline copies drop children, which is why the register is rebuilt row by row', () => {
+  it('Outline copies drop children unless they are listed too', () => {
     const copy = new Outline([f.a])
     const root = copy.root.firstChild!
     assert.equal(root.text.string, 'A')
     assert.equal(root.type, 'heading')
     assert.equal(root.getAttribute('done'), '')
     assert.equal(root.children.length, 0)
+    const branch = new Outline(f.a.descendantsWithSelf).root
+    assert.equal(branch.children.length, 1)
+    assert.equal(branch.firstChild!.children.map((row) => row.text.string).join(','), 'A1,A2')
+    assert.equal(branch.firstChild!.firstChild!.firstChild!.text.string, 'A1a')
   })
 
   it('registers its commands and keybindings with Bike', () => {
@@ -125,8 +122,8 @@ describe('vim: motions', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('j moves to the next visible row, skipping collapsed children', async () => {
-    ;({ editor, f } = await fresh())
+  it('j moves to the next visible row, skipping collapsed children', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:move-down', editor)
     assert.equal(selectedRow(editor), 'A1')
@@ -222,8 +219,8 @@ describe('vim: folding and hoisting', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('h collapses an expanded row with children and stays on it', async () => {
-    ;({ editor, f } = await fresh())
+  it('h collapses an expanded row with children and stays on it', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:move-left', editor)
     assert(editor.isCollapsed(f.a))
@@ -283,8 +280,8 @@ describe('vim: register', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('yy then p pastes the row with children, type and attributes after the selected row', async () => {
-    ;({ editor, f } = await fresh())
+  it('yy then p pastes the row with children, type and attributes after the selected row', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:yank', editor)
     assert.equal(selectedRow(editor), 'A', 'yank keeps the selection')
@@ -313,8 +310,8 @@ describe('vim: register', () => {
     assert.equal(f.a.children.length, 2, 'A keeps its two children')
   })
 
-  it('a count pastes that many times', async () => {
-    ;({ editor, f } = await fresh())
+  it('a count pastes that many times', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.b)
     run('vim:yank', editor)
     editor.selectRows(f.c)
@@ -323,15 +320,15 @@ describe('vim: register', () => {
     assert.equal(topLevel(editor).join(','), 'A,B,C,B,B,B')
   })
 
-  it('the register outlives the editor', async () => {
-    ;({ editor, f } = await fresh())
+  it('the register outlives the editor', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.c)
     run('vim:paste-above', editor)
     assert.equal(topLevel(editor).join(','), 'A,B,B,C')
   })
 
-  it('yj yanks this row and the next and keeps the cursor', async () => {
-    ;({ editor, f } = await fresh())
+  it('yj yanks this row and the next and keeps the cursor', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a2)
     run('vim:.yank-down', editor)
     assert.equal(selectedRows(editor).join(','), 'A2')
@@ -340,8 +337,8 @@ describe('vim: register', () => {
     assert.equal(topLevel(editor).join(','), 'A,B,C,A2,B')
   })
 
-  it('yj on the last row does nothing', async () => {
-    ;({ editor, f } = await fresh())
+  it('yj on the last row does nothing', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:yank', editor)
     editor.selectRows(f.c)
@@ -350,8 +347,8 @@ describe('vim: register', () => {
     assert.equal(topLevel(editor).join(','), 'A,B,C,A', 'the register should still hold A')
   })
 
-  it('3yy yanks three rows', async () => {
-    ;({ editor, f } = await fresh())
+  it('3yy yanks three rows', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a1)
     count(editor, 3)
     run('vim:yank', editor)
@@ -367,8 +364,8 @@ describe('vim: delete', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('dd deletes the row with its subtree and selects the next row', async () => {
-    ;({ editor, f } = await fresh())
+  it('dd deletes the row with its subtree and selects the next row', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:delete', editor)
     assert.equal(topLevel(editor).join(','), 'B,C')
@@ -393,9 +390,8 @@ describe('vim: delete', () => {
     assert.equal(topLevel(editor).join(','), 'A,B,C')
   })
 
-  it('dd on the only row leaves one empty row selected', async () => {
+  it('dd on the only row leaves one empty row selected', () => {
     editor = bike.testEditor()
-    await tick()
     editor.outline.insertRows(['only'], editor.outline.root)
     editor.selectRows(editor.outline.root.firstChild!)
     run('vim:delete', editor)
@@ -403,8 +399,8 @@ describe('vim: delete', () => {
     assert.equal(selectedRow(editor), '')
   })
 
-  it('2dd deletes two rows and selects the row after them', async () => {
-    ;({ editor, f } = await fresh())
+  it('2dd deletes two rows and selects the row after them', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a1)
     count(editor, 2)
     run('vim:delete', editor)
@@ -412,23 +408,23 @@ describe('vim: delete', () => {
     assert.equal(selectedRow(editor), 'B')
   })
 
-  it('dj on the last row does nothing', async () => {
-    ;({ editor, f } = await fresh())
+  it('dj on the last row does nothing', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.c)
     run('vim:.delete-down', editor)
     assert.equal(topLevel(editor).join(','), 'A,B,C')
   })
 
-  it('dk deletes this row and the previous one', async () => {
-    ;({ editor, f } = await fresh())
+  it('dk deletes this row and the previous one', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.c)
     run('vim:.delete-up', editor)
     assert.equal(topLevel(editor).join(','), 'A')
     assert.equal(selectedRow(editor), 'A2')
   })
 
-  it('dG deletes through the last visible row', async () => {
-    ;({ editor, f } = await fresh())
+  it('dG deletes through the last visible row', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a2)
     run('vim:.delete-to-last', editor)
     assert.equal(topLevel(editor).join(','), 'A')
@@ -436,16 +432,16 @@ describe('vim: delete', () => {
     assert.equal(selectedRow(editor), 'A1')
   })
 
-  it('dgg from a child deletes its visible ancestors too, via the cover rows', async () => {
-    ;({ editor, f } = await fresh())
+  it('dgg from a child deletes its visible ancestors too, via the cover rows', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a2)
     run('vim:.delete-to-first', editor)
     assert.equal(topLevel(editor).join(','), 'B,C')
     assert.equal(selectedRow(editor), 'B')
   })
 
-  it('dd on a multi-row selection deletes every selected row once', async () => {
-    ;({ editor, f } = await fresh())
+  it('dd on a multi-row selection deletes every selected row once', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a, f.b)
     run('vim:delete', editor)
     assert.equal(topLevel(editor).join(','), 'C')
@@ -459,8 +455,8 @@ describe('vim: change', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('cc clears the text, keeps type and children, and enters insert mode', async () => {
-    ;({ editor, f } = await fresh())
+  it('cc clears the text, keeps type and children, and enters insert mode', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:change', editor)
     assert.equal(f.a.text.string, '')
@@ -489,8 +485,8 @@ describe('vim: insert mode', () => {
   let editor: OutlineEditor
   let f: Fixture
 
-  it('i puts the caret at the start of the row', async () => {
-    ;({ editor, f } = await fresh())
+  it('i puts the caret at the start of the row', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.b)
     run('vim:insert', editor)
     assert.equal(caret(editor).row.id, f.b.id)
@@ -542,8 +538,8 @@ describe('vim: visual mode', () => {
   // (activation, observers) is not removed by a `dispose()` issued from a
   // test, although it is in a running Bike (checked through the `bike` CLI).
   // The manual test covers it.
-  it('v enters visual mode and swaps in the visual keymap', async () => {
-    ;({ editor, f } = await fresh())
+  it('v enters visual mode and swaps in the visual keymap', () => {
+    ;({ editor, f } = fresh())
     assert(!bound('vim:.visual-yank'), 'visual keymap should be off in normal mode')
     assert(bound('vim:yank'), 'normal keymap should be on')
     editor.selectRows(f.b)
@@ -591,8 +587,8 @@ describe('vim: visual mode', () => {
     assert.equal(selectedRows(editor).join(','), 'A')
   })
 
-  it('c replaces the selection with one empty row in insert mode', async () => {
-    ;({ editor, f } = await fresh())
+  it('c replaces the selection with one empty row in insert mode', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.b)
     run('vim:visual', editor)
     run('vim:move-down', editor)
@@ -602,8 +598,8 @@ describe('vim: visual mode', () => {
     assert(!bound('vim:.visual-yank'))
   })
 
-  it('p replaces the selection with the register and yanks the replaced rows', async () => {
-    ;({ editor, f } = await fresh())
+  it('p replaces the selection with the register and yanks the replaced rows', () => {
+    ;({ editor, f } = fresh())
     editor.selectRows(f.a)
     run('vim:yank', editor)
     editor.selectRows(f.b)
@@ -618,7 +614,7 @@ describe('vim: visual mode', () => {
   })
 
   it('leaving block mode ends visual mode', async () => {
-    ;({ editor, f } = await fresh())
+    ;({ editor, f } = fresh())
     editor.selectRows(f.b)
     run('vim:visual', editor)
     assert(bound('vim:.visual-yank'))
@@ -637,9 +633,8 @@ describe('vim: settings', () => {
 
   // Removal of the bindings is verified manually (see the note in the visual
   // suite); what test mode can check is the persisted setting and the reinstall.
-  it('toggling the keybindings off persists the setting and toggling back restores them', async () => {
+  it('toggling the keybindings off persists the setting and toggling back restores them', () => {
     const editor = bike.testEditor()
-    await tick()
     assert(bound('vim:move-down'))
     try {
       run('vim:toggle-keybindings', editor)

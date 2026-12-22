@@ -89,7 +89,7 @@ export function setRegister(outline: Outline | undefined): void {
 // `syncVisual` double-checks on every vim command in case the observer is
 // late.
 
-type VisualState = { rootId: number; editor: OutlineEditor; observer?: Disposable }
+type VisualState = { editorId: string; editor: OutlineEditor; observer?: Disposable }
 
 let visual: VisualState | undefined
 let visualListener: ((active: boolean) => void) | undefined
@@ -104,13 +104,13 @@ export function isVisualActive(): boolean {
 }
 
 export function isVisual(editor: OutlineEditor): boolean {
-  return visual !== undefined && visual.rootId === editor.outline.root.id
+  return visual !== undefined && visual.editorId === editor.id
 }
 
 export function enterVisual(editor: OutlineEditor): void {
   if (isVisual(editor)) return
   exitVisual()
-  const state: VisualState = { rootId: editor.outline.root.id, editor }
+  const state: VisualState = { editorId: editor.id, editor }
   visual = state
   try {
     state.observer = editor.observeSelection((selection) => {
@@ -155,13 +155,13 @@ export function modeOf(editor: OutlineEditor, selection: Selection | undefined =
   return isVisual(editor) ? 'visual' : 'normal'
 }
 
-const indicators = new Map<number, { mode: Mode; handle: Disposable }>()
+const indicators = new Map<string, { mode: Mode; handle: Disposable }>()
 
 /** Show `-- INSERT --` / `-- VISUAL --` in the editor status bar; nothing in normal mode. */
 export function refreshIndicator(editor: OutlineEditor, selection?: Selection): void {
   try {
     const mode = modeOf(editor, selection ?? editor.selection)
-    const key = editor.outline.root.id
+    const key = editor.id
     const shown = indicators.get(key)
     if (shown?.mode === mode) return
     shown?.handle.dispose()

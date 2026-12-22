@@ -5,22 +5,11 @@ import { getRegister, setRegister } from './state'
 const ANIMATE = { animate: 'default' as const }
 
 /**
- * Copy rows, subtrees included, into a fresh outline.
- *
- * `insertRows([row])` copies one row (text, type and attributes) but not its
- * children, and `new Outline(rows)` behaves the same, so the tree is rebuilt
- * level by level. Inserting the resulting outline back copies everything.
+ * Copy rows, subtrees included, into a fresh outline. Rows keep their nesting
+ * when their parent is also listed, so each branch is passed whole.
  */
 export function copyRows(rows: Row[]): Outline {
-  const outline = new Outline()
-  const copyInto = (parent: Row, source: Row[]) => {
-    for (const row of source) {
-      const [copy] = outline.insertRows([row], parent)
-      if (copy && row.firstChild) copyInto(copy, row.children)
-    }
-  }
-  copyInto(outline.root, rows)
-  return outline
+  return new Outline(rows.flatMap((row) => row.descendantsWithSelf))
 }
 
 /** Copy the rows (subtrees included) into the register. */
